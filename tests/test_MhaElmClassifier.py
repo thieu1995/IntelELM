@@ -9,8 +9,9 @@ from intelelm import MhaElmClassifier
 
 
 def test_MhaElmClassifier_class():
-    X = np.random.rand(100, 6)
-    y = np.random.randint(0, 2, size=100)
+    rng = np.random.default_rng(42)
+    X = rng.random((100, 6))
+    y = rng.integers(0, 2, size=100)
 
     opt_paras = {"name": "GA", "epoch": 10, "pop_size": 30}
     model = MhaElmClassifier(layer_sizes=(10, ), act_name="elu", obj_name="AS", optim="BaseGA",

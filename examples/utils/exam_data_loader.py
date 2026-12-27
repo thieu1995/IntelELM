@@ -6,9 +6,11 @@
 
 from intelelm import get_dataset
 
-# Try unknown data
-get_dataset("unknown")
-# Enter: 1
+# An unknown dataset raises ValueError with the list of available datasets.
+try:
+    get_dataset("unknown")
+except ValueError as error:
+    print(error)
 
 data = get_dataset("Arrhythmia")
 data.split_train_test(test_size=0.2)

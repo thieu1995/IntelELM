@@ -45,7 +45,7 @@ X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=TEST_SIZE, r
 X_train, X_test = standardize_data(X_train, X_test)
 
 # Linear Support Vector Classifier
-svc_model = LinearSVC()
+svc_model = LinearSVC(random_state=RANDOM_STATE)
 evaluate_model(svc_model, X_train, y_train, X_test, y_test, SVM_METRICS)
 
 # MhaElmClassifier

@@ -9,8 +9,9 @@ from intelelm import MhaElmRegressor
 
 
 def test_MhaElmRegressor_class():
-    X = np.random.uniform(low=0.0, high=1.0, size=(100, 5))
-    noise = np.random.normal(loc=0.0, scale=0.1, size=(100, 5))
+    rng = np.random.default_rng(42)
+    X = rng.uniform(low=0.0, high=1.0, size=(100, 5))
+    noise = rng.normal(loc=0.0, scale=0.1, size=(100, 5))
     y = 2 * X + 1 + noise
 
     opt_paras = {"name": "GA", "epoch": 10, "pop_size": 30}

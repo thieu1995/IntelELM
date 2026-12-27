@@ -6,7 +6,7 @@
 
 from sklearn.exceptions import NotFittedError
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
-from intelelm import MhaElmRegressor, MhaElmClassifier
+from intelelm.model.mha_elm import MhaElmRegressor, MhaElmClassifier
 from intelelm.utils.evaluator import get_metric_sklearn
 
 
@@ -25,21 +25,19 @@ class AutomatedMhaElmTuner:
         searcher (GridSearchCV or RandomizedSearchCV): The searcher
         best_estimator_ (sklearn.base.BaseEstimator): The best estimator found during tuning.
         best_params_ (dict): The best hyperparameters found during tuning.
-
-    Methods:
-        fit(X, y): Fits the tuner to the data and tunes hyperparameters.
-        predict(X): Predicts using the best estimator.
     """
 
-    def __init__(self, task="classification", param_dict=None, search_method="gridsearch", scoring=None, cv=3, **kwargs):
+    def __init__(self, task="classification", param_dict=None, search_method="gridsearch", scoring=None, cv=3, seed=None, **kwargs):
         """
         Initializes the tuner
 
         Args:
             task (str): The task to be tuned (e.g., classification or regression).
             param_dict (dict): The parameter grid or distributions for hyperparameter tuning.
-            optimization_method (str): The method for tuning (e.g., 'gridsearch', 'randomsearch').
-            **kwargs: Additional arguments for tuning methods like cv, n_iter, etc.
+            search_method (str): The search method ('gridsearch' or 'randomsearch').
+            seed (int, optional): Default ELM seed and random-search seed. A search
+                `random_state` or a `seed` in the parameter grid can override them.
+            **kwargs: Additional arguments for search, such as n_iter or n_jobs.
         """
         self.task = task
         if task not in ("classification", "regression"):
@@ -49,6 +47,7 @@ class AutomatedMhaElmTuner:
         self.search_method = search_method.lower()
         self.scoring = scoring
         self.cv = cv
+        self.seed = seed
         self.kwargs = kwargs
         self.searcher = None
         self.best_estimator_ = None
@@ -61,19 +60,21 @@ class AutomatedMhaElmTuner:
         Raises:
             ValueError: If an unsupported search method is specified or if a parameter grid is missing for RandomizedSearchCV.
         """
-        if not self.param_dict:
-            raise ValueError("Searching hyper-parameter requires a param_dict as a dictionary.")
-        if not self.scoring:
-            raise ValueError("Searching hyper-parameter requires a scoring method.")
-        metrics = get_metric_sklearn(task=self.task, metric_names=[self.scoring])
-        if len(metrics) == 1:
-            self.scoring = metrics[self.scoring]
+        if self.param_dict is None:
+            raise ValueError("Provide param_dict with the parameters to search.")
+        scoring = self.scoring
+        if scoring is None:
+            scoring = "accuracy" if self.task == "classification" else "r2"
+        elif isinstance(scoring, str):
+            scoring = get_metric_sklearn(task=self.task, metric_names=[scoring]).get(scoring, scoring)
+        estimator = self.model_class(seed=self.seed)
         if self.search_method == "gridsearch":
-            return GridSearchCV(estimator=self.model_class(), param_grid=self.param_dict,
-                                scoring=self.scoring, cv=self.cv, **self.kwargs)
+            return GridSearchCV(estimator=estimator, param_grid=self.param_dict,
+                                scoring=scoring, cv=self.cv, **self.kwargs)
         elif self.search_method == "randomsearch":
-            return RandomizedSearchCV(estimator=self.model_class(), param_distributions=self.param_dict,
-                                      scoring=self.scoring, cv=self.cv, **self.kwargs)
+            kwargs = {"random_state": self.seed, **self.kwargs}
+            return RandomizedSearchCV(estimator=estimator, param_distributions=self.param_dict,
+                                      scoring=scoring, cv=self.cv, **kwargs)
         else:
             raise ValueError(f"Unsupported searching method: {self.search_method}")
 
@@ -90,8 +91,8 @@ class AutomatedMhaElmTuner:
         """
         self.searcher = self._get_search_object()
         self.searcher.fit(X, y)
-        self.best_estimator_ = self.searcher.best_estimator_
-        self.best_params_ = self.searcher.best_params_
+        self.best_estimator_ = getattr(self.searcher, "best_estimator_", None)
+        self.best_params_ = getattr(self.searcher, "best_params_", None)
         return self
 
     def predict(self, X):
@@ -105,6 +106,6 @@ class AutomatedMhaElmTuner:
             array-like: Predicted values.
         """
         if self.best_estimator_ is None:
-            raise NotFittedError("This AutomatedMhaElmTuner instance is not fitted yet. Call 'fit' before using this estimator.")
+            raise NotFittedError("Call fit with refit enabled before using the tuner to predict.")
 
         return self.best_estimator_.predict(X)

@@ -9,8 +9,9 @@ from intelelm import ElmRegressor
 
 
 def test_ElmRegressor_class():
-    X = np.random.uniform(low=0.0, high=1.0, size=(100, 5))
-    noise = np.random.normal(loc=0.0, scale=0.1, size=(100, 5))
+    rng = np.random.default_rng(42)
+    X = rng.uniform(low=0.0, high=1.0, size=(100, 5))
+    noise = rng.normal(loc=0.0, scale=0.1, size=(100, 5))
     y = 2 * X + 1 + noise
 
     model = ElmRegressor(layer_sizes=(10, ), act_name="elu", seed=42)

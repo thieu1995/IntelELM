@@ -8,15 +8,10 @@ import numpy as np
 from intelelm import Data
 
 
-X = np.array([[ 1., -2.,  2.],
-                 [ -2.,  1.,  3.],
-                 [ 4.,  1., -2.]])
-y = np.array([[1, 2, 0],
-              [0, 0, 1],
-              [0, 2, 2]])
-
-y = np.array([[1, 2, 0]])
+X = np.array([[1., -2., 2.], [-2., 1., 3.], [4., 1., -2.]])
+y = np.array(["oak", "ash", "oak"])
 
 data = Data(X, y)
 y, le = data.encode_label(y)
 print(y)
+print(le.inverse_transform(y))

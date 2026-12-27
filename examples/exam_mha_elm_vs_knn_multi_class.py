@@ -8,6 +8,8 @@
 ## Multiclass classification based on hazelnuts variety "c_avellana, c_americana,
 ## c_corutana and comparting with SVM, kNN, Decision tree, Naive Bayes classifiers
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -16,7 +18,7 @@ from sklearn.neighbors import KNeighborsClassifier
 from permetrics import ClassificationMetric
 from intelelm import MhaElmClassifier
 
-DATA_FILE = "hazelnuts.txt"
+DATA_FILE = Path(__file__).with_name("hazelnuts.txt")
 KNN_NEIGHBORS = 25
 TEST_SIZE = 0.25
 RANDOM_STATE = 0
@@ -29,8 +31,10 @@ def load_and_preprocess_data(filename):
                         "hardness", "shell_top_radius", "water_content", "carbohydrate_content", "variety"]
     features = hazel_df.drop(["variety", "sample_id"], axis=1)
     target = hazel_df["variety"]
-    X_train, X_test, y_train, y_test = train_test_split(features.values.astype(float), target.values,
-                                                        test_size=TEST_SIZE, random_state=RANDOM_STATE)
+    X_train, X_test, y_train, y_test = train_test_split(
+        features.to_numpy(dtype=float), target.to_numpy(),
+        test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=target,
+    )
     return X_train, X_test, y_train, y_test
 
 
@@ -46,7 +50,8 @@ def evaluate_model(model, X_test, y_test, description):
     y_pred = model.predict(X_test)
     cm = ClassificationMetric(y_test, y_pred)
     print(f"Results of {description}!")
-    print(cm.get_metrics_by_list_names(["AS", "RS", "PS", "F1S"]))
+    methods = ["AS", "RS", "PS", "F1S"]
+    print(cm.get_metrics_by_list_names(methods, [{"average": "weighted"} for _ in methods]))
     if description == "MhaElmClassifier":
         print("Try my AS metric with score function")
         print(model.score(X_test, y_test, method="AS"))

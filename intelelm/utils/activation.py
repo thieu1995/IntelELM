@@ -5,6 +5,7 @@
 # --------------------------------------------------%
 
 import numpy as np
+from scipy.special import expit
 
 
 def relu(x):
@@ -16,7 +17,7 @@ def leaky_relu(x, alpha=0.01):
 
 
 def celu(x, alpha=1.0):
-    return np.maximum(0, x) + np.minimum(0, alpha*(np.exp(x / alpha) - 1))
+    return np.maximum(0, x) + alpha * np.expm1(np.minimum(x, 0) / alpha)
 
 
 def prelu(x, alpha=0.5):
@@ -28,16 +29,18 @@ def gelu(x, alpha=0.044715):
 
 
 def elu(x, alpha=1):
-    return np.where(x < 0, alpha * (np.exp(x) - 1), x)
+    return np.where(x < 0, alpha * np.expm1(np.minimum(x, 0)), x)
 
 
 def selu(x, alpha=1.67326324, scale=1.05070098):
-    return np.where(x < 0, scale*alpha*(np.exp(x) - 1), scale*x)
+    return scale * elu(x, alpha)
 
 
-def rrelu(x, lower=1./8, upper=1./3):
-    alpha = np.random.uniform(lower, upper)
-    return np.where(x < 0, alpha*x, x)
+def rrelu(x, lower=1./8, upper=1./3, *, slope=None):
+    """Apply a fixed negative slope, using the interval midpoint by default."""
+    if slope is None:
+        slope = (lower + upper) / 2
+    return np.where(x < 0, slope * x, x)
 
 
 def tanh(x):
@@ -49,7 +52,7 @@ def hard_tanh(x, lower=-1., upper=1.):
 
 
 def sigmoid(x):
-    return 1.0 / (1.0 + np.exp(-x))
+    return expit(x)
 
 
 def hard_sigmoid(x, lower=-2.5, upper=2.5):
@@ -57,12 +60,12 @@ def hard_sigmoid(x, lower=-2.5, upper=2.5):
 
 
 def log_sigmoid(x):
-    return -np.log(1 + np.exp(-x))
+    return -np.logaddexp(0, -x)
 
 
 def swish(x):
     # = silu (pytorch)
-    return x / (1. + np.exp(-x))
+    return x * sigmoid(x)
 
 
 def hard_swish(x, lower=-3., upper=3.):
@@ -70,11 +73,11 @@ def hard_swish(x, lower=-3., upper=3.):
 
 
 def soft_plus(x, beta=1.0):
-    return 1.0/beta * np.log(1 + np.exp(beta * x))
+    return np.logaddexp(0, beta * x) / beta
 
 
 def mish(x, beta=1.0):
-    return x * np.tanh(1.0/beta * np.log(1 + np.exp(beta * x)))
+    return x * np.tanh(soft_plus(x, beta))
 
 
 def soft_sign(x):
@@ -90,12 +93,11 @@ def soft_shrink(x, alpha=0.5):
 
 
 def hard_shrink(x, alpha=0.5):
-    return np.where(-alpha < x < alpha, x, 0)
+    return np.where(np.abs(x) > alpha, x, 0)
 
 
 def softmin(x):
-    exp_x = np.exp(-x)
-    return exp_x / np.sum(exp_x, axis=-1, keepdims=True)
+    return softmax(-x)
 
 
 def softmax(x):
@@ -110,3 +112,10 @@ def log_softmax(x):
 
 
 silu = swish
+
+SUPPORTED_ACTIVATIONS = (
+    "relu", "leaky_relu", "celu", "prelu", "gelu", "elu", "selu", "rrelu",
+    "tanh", "hard_tanh", "sigmoid", "hard_sigmoid", "log_sigmoid", "silu",
+    "swish", "hard_swish", "soft_plus", "mish", "soft_sign", "tanh_shrink",
+    "soft_shrink", "hard_shrink", "softmin", "softmax", "log_softmax",
+)

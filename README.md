@@ -5,14 +5,14 @@
 
 ---
 
-[![GitHub release](https://img.shields.io/badge/release-1.3.0-yellow.svg)](https://github.com/thieu1995/intelelm/releases)
-[![Wheel](https://img.shields.io/pypi/wheel/gensim.svg)](https://pypi.python.org/pypi/intelelm) 
+[![GitHub release](https://img.shields.io/github/v/release/thieu1995/IntelELM.svg)](https://github.com/thieu1995/intelelm/releases)
+[![Wheel](https://img.shields.io/pypi/wheel/intelelm.svg)](https://pypi.org/project/intelelm/)
 [![PyPI version](https://badge.fury.io/py/intelelm.svg)](https://badge.fury.io/py/intelelm)
 ![PyPI - Python Version](https://img.shields.io/pypi/pyversions/intelelm.svg)
 ![PyPI - Downloads](https://img.shields.io/pypi/dm/intelelm.svg)
-[![Downloads](https://static.pepy.tech/badge/intelelm)](https://pepy.tech/project/intelelm)
+[![Downloads](https://static.pepy.tech/badge/intelelm)](https://pepy.tech/projects/intelelm)
 [![Tests & Publishes to PyPI](https://github.com/thieu1995/intelelm/actions/workflows/publish-package.yml/badge.svg)](https://github.com/thieu1995/intelelm/actions/workflows/publish-package.yml)
-[![Documentation Status](https://readthedocs.org/projects/intelelm/badge/?version=latest)](https://intelelm.readthedocs.io/en/latest/?badge=latest)
+[![Documentation Status](https://app.readthedocs.org/projects/intelelm/badge/?version=latest)](https://intelelm.readthedocs.io/en/latest/?badge=latest)
 [![Chat](https://img.shields.io/badge/Chat-on%20Telegram-blue)](https://t.me/+fRVCJGuGJg1mNDg1)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.8249045.svg)](https://doi.org/10.5281/zenodo.8249045)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -35,8 +35,8 @@ pipelines such as hyperparameter tuning, feature selection,...
 * **Supported performance metrics**: >= 67 (47 regressions and 20 classifications)
 * **Supported objective functions (as fitness functions or loss functions)**: >= 67 (47 regressions and 20 classifications)
 * **Documentation:** https://intelelm.readthedocs.io/
-* **Python versions:** >= 3.8.x
-* **Dependencies:** numpy, scipy, scikit-learn, pandas, mealpy, permetrics
+* **Python versions:** 3.8 and later
+* **Dependencies:** numpy, scipy, scikit-learn, pandas, Mealpy 3.1+, permetrics
 
 
 ## 📄 Citation Request
@@ -83,8 +83,6 @@ Please include these citations if you plan to use this library:
 
 ## 📦 Installation
 
-# Installation
-
 Install the latest version from PyPI:
 
 ```bash
@@ -105,84 +103,39 @@ $ python
 - **Tutorials:**
   - [Handwritten Digits Classification](./tutorials/example_hand_written_digits.ipynb)
   - [California Housing Price Regression](./tutorials/example_california_housing.ipynb)
+  - [Hazelnut Variety Classification](./tutorials/example_multiclass_classification.ipynb)
 
 
 ## 🧪 Example Usage
 
-* In this section, we will explore the usage of the IntelELM model with the assistance of a dataset. While all the 
-preprocessing steps mentioned below can be replicated using Scikit-Learn, we have implemented some utility functions 
-to provide users with convenience and faster usage.
-
+Train a classifier on the built-in Iris dataset. Fit feature scaling on the training split and reuse it for test data.
 
 ```python
-### Step 1: Importing the libraries
-from intelelm import ElmRegressor, ElmClassifier, MhaElmRegressor, MhaElmClassifier, get_dataset
+from intelelm import ElmClassifier, MhaElmClassifier, get_dataset
+from sklearn.preprocessing import StandardScaler
 
-#### Step 2: Reading the dataset
-data = get_dataset("aniso")
+data = get_dataset("Iris")
+X_train, X_test, y_train, y_test = data.split_train_test(
+    test_size=0.2, stratify=data.y.ravel(), random_state=100, inplace=False,
+)
+y_train, y_test = y_train.ravel(), y_test.ravel()
+scaler = StandardScaler().fit(X_train)
+X_train, X_test = scaler.transform(X_train), scaler.transform(X_test)
 
-#### Step 3: Next, split dataset into train and test set
-data.split_train_test(test_size=0.2, shuffle=True, random_state=100)
+classifier = ElmClassifier(layer_sizes=(16,), act_name="tanh", seed=42)
+classifier.fit(X_train, y_train)
+print(classifier.scores(X_test, y_test, ["AS", "F1S", "BSL"]))
 
-#### Step 4: Feature Scaling
-data.X_train, scaler_X = data.scale(data.X_train, scaling_methods=("standard", "minmax"))
-data.X_test = scaler_X.transform(data.X_test)
-
-data.y_train, scaler_y = data.encode_label(data.y_train)   # This is for classification problem only
-data.y_test = scaler_y.transform(data.y_test)
-
-#### Step 5: Fitting ELM-based model to the dataset
-
-##### 5.1: Use standard ELM model for regression problem
-regressor = ElmRegressor(layer_sizes=(10, ), act_name="relu", seed=42)
-regressor.fit(data.X_train, data.y_train)
-
-##### 5.2: Use standard ELM model for classification problem 
-classifer = ElmClassifier(layer_sizes=(10, ), act_name="tanh", seed=42)
-classifer.fit(data.X_train, data.y_train)
-
-##### 5.3: Use Metaheuristic-based ELM model for regression problem
-print(MhaElmClassifier.SUPPORTED_OPTIMIZERS)
-print(MhaElmClassifier.SUPPORTED_REG_OBJECTIVES)
-opt_paras = {"name": "GA", "epoch": 10, "pop_size": 30}
-regressor = MhaElmRegressor(layer_sizes=(10, ), act_name="elu", obj_name="RMSE", 
-                            optim="BaseGA", optim_params=opt_paras, seed=42,
-                            lb=None, ub=None, mode='single', n_workers=None, termination=None)
-regressor.fit(data.X_train, data.y_train)
-
-##### 5.4: Use Metaheuristic-based ELM model for classification problem
-print(MhaElmClassifier.SUPPORTED_OPTIMIZERS)
-print(MhaElmClassifier.SUPPORTED_CLS_OBJECTIVES)
-opt_paras = {"name": "GA", "epoch": 10, "pop_size": 30}
-classifier = MhaElmClassifier(layer_sizes=(10, ), act_name="elu", obj_name="KLDL", 
-                              optim="BaseGA", optim_params=opt_paras, seed=42,
-                              lb=None, ub=None, mode='single', n_workers=None, termination=None)
-classifier.fit(data.X_train, data.y_train)
-
-#### Step 6: Predicting a new result
-y_pred = regressor.predict(data.X_test)
-
-y_pred_cls = classifier.predict(data.X_test)
-y_pred_label = scaler_y.inverse_transform(y_pred_cls)
-
-#### Step 7: Calculate metrics using score or scores functions.
-print("Try my AS metric with score function")
-print(regressor.score(data.X_test, data.y_test, method="AS"))
-
-print("Try my multiple metrics with scores function")
-print(classifier.scores(data.X_test, data.y_test, list_methods=["AS", "PS", "F1S", "CEL", "BSL"]))
-
-print("Try my evaluate functions")
-print(regressor.evaluate(data.y_test, y_pred, list_metrics=("RMSE", "MAE", "MAPE", "NSE", "R2")))
-
-#### Save results
-regressor.save_loss_train(save_path="history", filename="loss_train.csv")
-regressor.save_metrics(data.y_test, y_pred, list_metrics=("R2", "MAPE", "MAE", "MSE"), save_path="history", filename="metrics.csv")
+mha = MhaElmClassifier(
+    layer_sizes=(16,), obj_name="BSL", optim="BaseGA",
+    optim_params={"epoch": 5, "pop_size": 20}, lb=-10, ub=10, seed=42,
+)
+mha.fit(X_train, y_train)
+print(mha.predict(X_test[:3]))
+print(mha.predict_proba(X_test[:3]))
 ```
 
-A real-world dataset contains features that vary in magnitudes, units, and range. We would suggest performing 
-normalization when the scale of a feature is irrelevant or misleading. Feature Scaling basically helps to normalize 
-the data within a particular range.
+[Regression examples and the reproducibility guide](./docs/source/pages/quick_start.rst) cover model seeds, search seeds and cross-validation.
 
 ---
 
@@ -200,49 +153,15 @@ print(MhaElmRegressor.SUPPORTED_REG_OBJECTIVES)
 print(MhaElmClassifier.SUPPORTED_CLS_OBJECTIVES)
 ```
 
-### 2. ValueError: Existed at least one new label in y_pred?
-I got this type of error
-```python
-raise ValueError("Existed at least one new label in y_pred.")
-ValueError: Existed at least one new label in y_pred.
-``` 
-How to solve this?
+### 2. How do I keep rare classes in both splits?
 
-+ This occurs only when you are working on a classification problem with a small dataset that has many classes. For 
-  instance, the "Zoo" dataset contains only 101 samples, but it has 7 classes. If you split the dataset into a 
-  training and testing set with a ratio of around 80% - 20%, there is a chance that one or more classes may appear 
-  in the testing set but not in the training set. As a result, when you calculate the performance metrics, you may 
-  encounter this error. You cannot predict or assign new data to a new label because you have no knowledge about the 
-  new label. There are several solutions to this problem.
-
-- **1st: Use SMOTE to rebalance the dataset:**
-- 
-Use the SMOTE method to address imbalanced data and ensure that all classes have the same number of samples.
+Use a stratified split when each class has enough examples. Pass the original labels when training and evaluating a classifier.
 
 ```python
-import pandas as pd
-from imblearn.over_sampling import SMOTE
-from intelelm import Data
+from intelelm import get_dataset
 
-dataset = pd.read_csv('examples/dataset.csv', index_col=0).values
-X, y = dataset[:, 0:-1], dataset[:, -1]
-
-X_new, y_new = SMOTE().fit_resample(X, y)
-data = Data(X_new, y_new)
-```
-
-- **2st: Try changing `random_state` in split_train_test:**
-
-- Use different random_state numbers in split_train_test() function.
-
-```python
-import pandas as pd
-from intelelm import Data
-
-dataset = pd.read_csv('examples/dataset.csv', index_col=0).values
-X, y = dataset[:, 0:-1], dataset[:, -1]
-data = Data(X, y)
-data.split_train_test(test_size=0.2, random_state=10)  # Try different random_state value 
+data = get_dataset("Zoo")
+data.split_train_test(test_size=0.2, stratify=data.y.ravel(), random_state=42)
 ```
 
 ### 3. Why don't MHA-based ELM models improve results?
@@ -282,7 +201,7 @@ y_pred = model.predict(X_test)
 - 📖 [Documentation](https://intelelm.readthedocs.io/)
 - ⬇️ [PyPI Releases](https://pypi.org/project/intelelm/)
 - ❗ [Report Issues](https://github.com/thieu1995/intelelm/issues)
-- 📝 [Changelog](https://github.com/thieu1995/MetaPerceptron/blob/master/ChangeLog.md)
+- 📝 [Changelog](./ChangeLog.md)
 - 💬 [Chat Group](https://t.me/+fRVCJGuGJg1mNDg1)
 
 

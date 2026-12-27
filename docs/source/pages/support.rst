@@ -53,7 +53,7 @@ Important links
 * Official document: https://intelelm.readthedocs.io/
 * Download releases: https://pypi.org/project/intelelm/
 * Issue tracker: https://github.com/thieu1995/intelelm/issues
-* Notable changes log: https://github.com/thieu1995/intelelm/blob/master/ChangeLog.md
+* Notable changes log: https://github.com/thieu1995/IntelELM/blob/main/ChangeLog.md
 
 * This project also related to our another projects which are "optimization" and "machine learning", check it here:
     * https://github.com/thieu1995/mealpy
@@ -70,13 +70,11 @@ Important links
 Some Useful Links
 =================
 
-1. https://analyticsindiamag.com/a-beginners-guide-to-extreme-learning-machine/
-2. https://medium.datadriveninvestor.com/extreme-learning-machine-for-simple-classification-e776ad797a3c
-3. https://www.extreme-learning-machines.org/
-4. https://web.njit.edu/~usman/courses/cs675_fall20/ELM-NC-2006.pdf
-5. https://m-clark.github.io/models-by-example/elm.html
-6. https://github.com/ivallesp/simplestELM
-7. https://www.javatpoint.com/elm-in-machine-learning
+1. https://analyticsindiamag.com/deep-tech/a-beginners-guide-to-extreme-learning-machine
+2. https://www.extreme-learning-machines.org/
+3. https://web.njit.edu/~usman/courses/cs675_fall20/ELM-NC-2006.pdf
+4. https://m-clark.github.io/models-by-example/elm.html
+5. https://github.com/ivallesp/simplestELM
 
 
 =======
@@ -84,13 +82,3 @@ License
 =======
 
 The project is licensed under GNU General Public License (GPL) V3 license.
-
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4

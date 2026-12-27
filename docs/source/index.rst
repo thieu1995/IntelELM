@@ -6,11 +6,11 @@
 Welcome to IntelELM's documentation!
 ====================================
 
-.. image:: https://img.shields.io/badge/release-1.3.0-yellow.svg
+.. image:: https://img.shields.io/github/v/release/thieu1995/IntelELM.svg
    :target: https://github.com/thieu1995/intelelm/releases
 
-.. image:: https://img.shields.io/pypi/wheel/gensim.svg
-   :target: https://pypi.python.org/pypi/intelelm
+.. image:: https://img.shields.io/pypi/wheel/intelelm.svg
+   :target: https://pypi.org/project/intelelm/
 
 .. image:: https://badge.fury.io/py/intelelm.svg
    :target: https://badge.fury.io/py/intelelm
@@ -28,12 +28,12 @@ Welcome to IntelELM's documentation!
    :target: https://github.com/thieu1995/intelelm/actions/workflows/publish-package.yml
 
 .. image:: https://static.pepy.tech/badge/intelelm
-   :target: https://pepy.tech/project/intelelm
+   :target: https://pepy.tech/projects/intelelm
 
 .. image:: https://img.shields.io/github/release-date/thieu1995/intelelm.svg
    :target: https://img.shields.io/github/release-date/thieu1995/intelelm.svg
 
-.. image:: https://readthedocs.org/projects/intelelm/badge/?version=latest
+.. image:: https://app.readthedocs.org/projects/intelelm/badge/?version=latest
    :target: https://intelelm.readthedocs.io/en/latest/?badge=latest
 
 .. image:: https://img.shields.io/badge/Chat-on%20Telegram-blue
@@ -67,8 +67,8 @@ perform searches and hyperparameter tuning using the functionalities provided by
 * **Supported performance metrics**: >= 67 (47 regressions and 20 classifications)
 * **Supported objective functions (as fitness functions or loss functions)**: >= 67 (47 regressions and 20 classifications)
 * **Documentation:** https://intelelm.readthedocs.io/en/latest/
-* **Python versions:** >= 3.8.x
-* **Dependencies:** numpy, scipy, scikit-learn, pandas, mealpy, permetrics
+* **Python versions:** 3.8 and later
+* **Dependencies:** numpy, scipy, scikit-learn, pandas, Mealpy 3.1+, permetrics
 
 .. toctree::
    :maxdepth: 4

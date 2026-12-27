@@ -44,7 +44,15 @@ class LabelEncoder:
         """
         if self.unique_labels is None:
             raise ValueError("Label encoder has not been fit yet.")
-        return np.array([self.label_to_index[label] for label in y])
+        labels = np.asarray(y)
+        if labels.ndim == 2 and labels.shape[1] == 1:
+            labels = labels.ravel()
+        if labels.ndim != 1:
+            raise ValueError("Labels must be a one-dimensional array or a single column.")
+        try:
+            return np.array([self.label_to_index[label] for label in labels], dtype=int)
+        except KeyError as error:
+            raise ValueError(f"Unknown label: {error.args[0]!r}.") from error
 
     def fit_transform(self, y):
         """Fit label encoder and return encoded labels.
@@ -112,6 +120,6 @@ class ObjectiveScaler:
             data = np.ceil(data).astype(int)
             data[np.where(data == -1)] = 0
         elif self.obj_name == "softmax":
-            data = np.squeeze(np.array(data))
-            data = np.argmax(data, axis=1)
+            indices = np.argmax(np.asarray(data), axis=1)
+            data = self.ohe_scaler.categories_[0][indices]
         return data

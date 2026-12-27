@@ -9,8 +9,9 @@ from intelelm import ElmClassifier
 
 
 def test_ElmClassifier_class():
-    X = np.random.rand(100, 6)
-    y = np.random.randint(0, 2, size=100)
+    rng = np.random.default_rng(42)
+    X = rng.random((100, 6))
+    y = rng.integers(0, 2, size=100)
 
     model = ElmClassifier(layer_sizes=(10, ), act_name="elu", seed=42)
     model.fit(X, y)

@@ -5,15 +5,28 @@
 # --------------------------------------------------%
 import numbers
 import pickle
+from copy import copy, deepcopy
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from typing import Optional
-from sklearn.base import BaseEstimator
-from permetrics import RegressionMetric, ClassificationMetric
+from sklearn.base import BaseEstimator, is_classifier
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.validation import check_is_fitted
+try:
+    from sklearn.utils.validation import validate_data
+except ImportError:  # scikit-learn 1.2–1.5
+    def validate_data(estimator, *args, **kwargs):
+        return estimator._validate_data(*args, **kwargs)
+
+from permetrics import RegressionMetric
 from mealpy import get_optimizer_by_class, Optimizer, get_all_optimizers, FloatVar
 from intelelm.utils import activation, validator
-from intelelm.utils.evaluator import get_all_regression_metrics, get_all_classification_metrics
+from intelelm.utils.encoder import ObjectiveScaler
+from intelelm.utils.evaluator import (
+    PROBABILITY_METRICS, SCORE_METRICS, classification_metric, get_all_regression_metrics,
+    get_all_classification_metrics,
+)
 
 
 class MultiLayerELM:
@@ -40,16 +53,36 @@ class MultiLayerELM:
         - layer_sizes: List of integers, where each integer represents the number of neurons in the respective hidden layers. Default is (10, )
         - act_name: Activation function to be used in the hidden layers. Default is 'relu'.
         """
-        if not isinstance(layer_sizes, (list, tuple, np.ndarray, int)):
-            raise ValueError(f"layer_sizes should be an int, list, tuple, or np.ndarray. Got {type(layer_sizes)}")
-        self.layer_sizes = layer_sizes if isinstance(layer_sizes, (list, tuple, np.ndarray)) else [layer_sizes]
+        if isinstance(layer_sizes, numbers.Integral):
+            layer_sizes = (layer_sizes,)
+        if (
+            not isinstance(layer_sizes, (list, tuple, np.ndarray))
+            or np.ndim(layer_sizes) != 1
+            or len(layer_sizes) == 0
+            or any(not isinstance(size, numbers.Integral) or isinstance(size, bool) or size <= 0 for size in layer_sizes)
+        ):
+            raise ValueError("layer_sizes must contain one or more positive integers.")
+        if act_name not in activation.SUPPORTED_ACTIVATIONS:
+            raise ValueError(f"Unknown activation function: {act_name!r}.")
+        self.layer_sizes = tuple(layer_sizes)
         self.act_name = act_name
-        self.act_func = getattr(activation, self.act_name)
+        self.act_func = getattr(activation, act_name)
+        self.seed = seed
         self.generator = np.random.default_rng(seed)
+        self._set_activation_slopes()
         self.weights = []
         self.biases = []
         self.beta = None
         self.input_size, self.obj_scaler = None, None
+
+    def _set_activation_slopes(self):
+        if self.act_name == "rrelu":
+            self.activation_slopes = self.generator.uniform(1 / 8, 1 / 3, size=len(self.layer_sizes))
+
+    def _activate(self, X, layer):
+        if self.act_name == "rrelu" and hasattr(self, "activation_slopes"):
+            return self.act_func(X, slope=self.activation_slopes[layer])
+        return self.act_func(X)
 
     def _initialize_weights(self, input_size):
         self.weights = []
@@ -62,9 +95,8 @@ class MultiLayerELM:
             input_size = size
 
     def _forward(self, X):
-        # Forward pass through multiple layers
-        for i in range(len(self.layer_sizes)):
-            X = self.act_func(np.dot(X, self.weights[i]) + self.biases[i])
+        for i, (weight, bias) in enumerate(zip(self.weights, self.biases)):
+            X = self._activate(X @ weight + bias, i)
         return X
 
     def fit(self, X, y):
@@ -84,7 +116,9 @@ class MultiLayerELM:
             Returns a trained ELM model.
         """
 
-        # Initialize random weights for each layer
+        if hasattr(self, "seed"):
+            self.generator = np.random.default_rng(self.seed)
+            self._set_activation_slopes()
         self.input_size = X.shape[1]
         self._initialize_weights(input_size=self.input_size)
         # Forward pass to compute hidden layer output
@@ -116,10 +150,7 @@ class MultiLayerELM:
         Returns:
         - A 1-D numpy array containing all the weights and biases of the network.
         """
-        flat_weights = [w.flatten() for w in self.weights]  # Flatten each weight matrix
-        flat_biases = [b.flatten() for b in self.biases]  # Flatten each bias vector
-        solution_vector = np.concatenate(flat_weights + flat_biases)  # Concatenate all into a 1-D vector
-        return solution_vector
+        return np.concatenate([array.ravel() for layer in zip(self.weights, self.biases) for array in layer])
 
     def decode(self, solution_vector, X, y):
         """
@@ -128,6 +159,9 @@ class MultiLayerELM:
         Parameters:
         - solution_vector: 1-D numpy array containing the flattened weights and biases.
         """
+        solution_vector = np.asarray(solution_vector)
+        if solution_vector.shape != (self.get_ndim(),):
+            raise ValueError(f"solution_vector must contain {self.get_ndim()} parameters.")
         start = 0
         input_size = self.input_size
         self.weights = []
@@ -170,8 +204,6 @@ class MultiLayerELM:
         return total_params
 
     def get_weights(self):
-        print( [w.shape for w in self.weights])
-        print(self.beta.shape)
         return {
             "w": self.weights,
             "b": self.biases,
@@ -181,39 +213,35 @@ class MultiLayerELM:
 
 class BaseElm(BaseEstimator):
     """
-    class BaseElm(BaseEstimator):
-        A base class for implementing Extreme Learning Machines (ELM) with support for both classification and regression tasks.
+    Base class for Extreme Learning Machine classifiers and regressors.
 
-        Attributes
-        ----------
-        layer_sizes : list
-            List containing the sizes of each layer in the network.
+    Attributes
+    ----------
+    layer_sizes : list
+        List containing the sizes of each layer in the network.
 
-        act_name : str
-            The name of the activation function to be used.
+    act_name : str
+        The name of the activation function to be used.
 
-        network : object
-            The ELM network object.
+    network : object
+        The ELM network object.
 
-        loss_train : list
-            List of loss values recorded during training.
+    loss_train : list
+        List of loss values recorded during training.
 
-        n_labels : int
-            Number of labels in the dataset.
+    n_labels : int
+        Number of labels in the dataset.
     """
 
     SUPPORTED_CLS_METRICS = get_all_classification_metrics()
     SUPPORTED_REG_METRICS = get_all_regression_metrics()
-    CLS_OBJ_LOSSES = None
+    CLS_OBJ_LOSSES = ("CEL", "HGL", "KLDL", "BSL")
+    network = loss_train = n_labels = input_size = None
 
     def __init__(self, layer_sizes=(10, ), act_name='relu'):
         super().__init__()
-        # Directly assign layer_sizes without modification
-        if not isinstance(layer_sizes, (list, tuple, np.ndarray, int)):
-            raise ValueError(f"layer_sizes should be an int, list, tuple, or np.ndarray. Got {type(layer_sizes)}")
-        self.layer_sizes = layer_sizes if isinstance(layer_sizes, (list, tuple, np.ndarray)) else [layer_sizes]
+        self.layer_sizes = layer_sizes
         self.act_name = act_name
-        self.network, self.loss_train, self.n_labels, self.input_size = None, None, None, None
 
     @staticmethod
     def _check_method(method=None, list_supported_methods=None):
@@ -231,9 +259,16 @@ class BaseElm(BaseEstimator):
         list
             A list containing the weights of the neural network.
         """
+        check_is_fitted(self)
         return self.network.get_weights()
 
-    def create_network(self, X, y) -> Optional["MultiLayerELM"]:
+    def __sklearn_is_fitted__(self):
+        return self.network is not None and self.network.beta is not None
+
+    def _make_network(self):
+        return MultiLayerELM(layer_sizes=self.layer_sizes, act_name=self.act_name, seed=self.seed)
+
+    def create_network(self, X, y):
         """
         Parameters
         ----------
@@ -244,10 +279,25 @@ class BaseElm(BaseEstimator):
 
         Returns
         -------
-        Optional["MultiLayerELM"]
-            Returns an instance of the MultiLayerELM class if creation is successful, otherwise, returns None.
+        network : MultiLayerELM
+            Network with the target encoder for this estimator.
         """
-        return None
+        network = self._make_network()
+        network.input_size = X.shape[1]
+        self.input_size = network.input_size
+        if is_classifier(self):
+            check_classification_targets(y)
+            encoder = OneHotEncoder(sparse_output=False).fit(np.asarray(y).reshape(-1, 1))
+            self.classes_ = encoder.categories_[0]
+            self.n_labels = len(self.classes_)
+            network.obj_scaler = ObjectiveScaler(obj_name="softmax", ohe_scaler=encoder)
+        else:
+            network.obj_scaler = ObjectiveScaler(obj_name="self")
+        return network
+
+    def _validate_training_data(self, X, y):
+        regression = not is_classifier(self)
+        return validate_data(self, X, y, dtype="numeric", accept_sparse="csr", multi_output=regression, y_numeric=regression)
 
     def fit(self, X, y):
         """
@@ -259,10 +309,20 @@ class BaseElm(BaseEstimator):
         y : array-like of shape (n_samples,) or (n_samples, n_outputs)
             Target values.
         """
-        self.network = self.create_network(X, y)
-        y_scaled = self.network.obj_scaler.transform(y)
-        self.network.fit(X, y_scaled)
+        X, y = self._validate_training_data(X, y)
+        network = self.create_network(X, y)
+        self.network = network.fit(X, network.obj_scaler.transform(y))
         return self
+
+    def _predict_scores(self, X):
+        check_is_fitted(self)
+        if not hasattr(self, "n_features_in_"):  # Models saved before scikit-learn validation was added.
+            self.n_features_in_ = self.network.input_size
+        X = validate_data(self, X, dtype="numeric", accept_sparse="csr", reset=False)
+        return self.network.predict(X)
+
+    def _predict_proba(self, X):
+        return activation.softmax(self._predict_scores(X))
 
     def predict(self, X, return_prob=False):
         """
@@ -279,9 +339,9 @@ class BaseElm(BaseEstimator):
             - If True, the returned results are the probability for each sample
             - If False, the returned results are the predicted labels
         """
-        pred = self.network.predict(X)
-        if return_prob:
-            return pred
+        pred = self._predict_scores(X)
+        if return_prob and is_classifier(self):
+            return activation.softmax(pred)
         return self.network.obj_scaler.inverse_transform(pred)
 
     def __evaluate_reg(self, y_true, y_pred, list_metrics=("MSE", "MAE")):
@@ -309,8 +369,7 @@ class BaseElm(BaseEstimator):
         list_metrics : tuple/list of str, optional
             List of metric names to evaluate, by default ("AS", "RS").
         """
-        cm = ClassificationMetric(y_true, y_pred)
-        return cm.get_metrics_by_list_names(list_metrics)
+        return {method: classification_metric(y_true, y_pred, method) for method in list_metrics}
 
     def __score_reg(self, X, y, method="RMSE"):
         """
@@ -332,7 +391,7 @@ class BaseElm(BaseEstimator):
 
         """
         method = self._check_method(method, list(self.SUPPORTED_REG_METRICS.keys()))
-        y_pred = self.network.predict(X)
+        y_pred = self.predict(X)
         return RegressionMetric(y, y_pred).get_metric_by_name(method)[method]
 
     def __scores_reg(self, X, y, list_methods=("MSE", "MAE")):
@@ -348,7 +407,7 @@ class BaseElm(BaseEstimator):
         list_methods : tuple of str, optional
             List of evaluation metrics to be used. Default is ("MSE", "MAE").
         """
-        y_pred = self.network.predict(X)
+        y_pred = self.predict(X)
         return self.__evaluate_reg(y_true=y, y_pred=y_pred, list_metrics=list_methods)
 
     def __score_cls(self, X, y, method="AS"):
@@ -370,13 +429,7 @@ class BaseElm(BaseEstimator):
             Computed score based on the specified method.
         """
         method = self._check_method(method, list(self.SUPPORTED_CLS_METRICS.keys()))
-        return_prob = False
-        if self.n_labels > 2:
-            if method in self.CLS_OBJ_LOSSES:
-                return_prob = True
-        y_pred = self.predict(X, return_prob=return_prob)
-        cm = ClassificationMetric(y_true=y, y_pred=y_pred)
-        return cm.get_metric_by_name(method)[method]
+        return self._classification_scores(X, y, (method,))[method]
 
     def __scores_cls(self, X, y, list_methods=("AS", "RS")):
         """
@@ -396,18 +449,22 @@ class BaseElm(BaseEstimator):
         dict
             A dictionary with the performance metrics from the selected methods listed in `list_methods`.
         """
-        list_errors = list(set(list_methods) & set(self.CLS_OBJ_LOSSES))
-        list_scores = list((set(self.SUPPORTED_CLS_METRICS.keys()) - set(self.CLS_OBJ_LOSSES)) & set(list_methods))
-        t1 = {}
-        if len(list_errors) > 0:
-            return_prob = False
-            if self.n_labels > 2:
-                return_prob = True
-            y_pred = self.predict(X, return_prob=return_prob)
-            t1 = self.__evaluate_cls(y_true=y, y_pred=y_pred, list_metrics=list_errors)
-        y_pred = self.predict(X, return_prob=False)
-        t2 = self.__evaluate_cls(y_true=y, y_pred=y_pred, list_metrics=list_scores)
-        return {**t2, **t1}
+        methods = [method for method in list_methods if method in self.SUPPORTED_CLS_METRICS]
+        return self._classification_scores(X, y, methods)
+
+    def _classification_scores(self, X, y, methods):
+        scores = self._predict_scores(X)
+        return {method: self._classification_metric(y, scores, method) for method in methods}
+
+    def _classification_metric(self, y, scores, method):
+        scaler = self.network.obj_scaler
+        if method in PROBABILITY_METRICS:
+            prediction = activation.softmax(scores)
+        elif method in SCORE_METRICS:
+            prediction = scores
+        else:
+            prediction = scaler.inverse_transform(scores)
+        return classification_metric(y, prediction, method, scaler.ohe_scaler.categories_[0])
 
     def evaluate(self, y_true, y_pred, list_metrics=None):
         """Return the list of performance metrics of the prediction.
@@ -519,9 +576,20 @@ class BaseElm(BaseEstimator):
         filename : name of the file, needs to have ".csv" extension
         """
         Path(save_path).mkdir(parents=True, exist_ok=True)
-        y_pred = self.predict(X, return_prob=False)
-        data = {"y_true": np.squeeze(np.asarray(y_true)), "y_pred": np.squeeze(np.asarray(y_pred))}
-        pd.DataFrame(data).to_csv(f"{save_path}/{filename}", index=False)
+        y_pred = np.asarray(self.predict(X))
+        y_true = np.asarray(y_true)
+        if y_true.shape[0] != len(y_pred):
+            raise ValueError("y_true must have the same number of samples as the predictions.")
+        y_true = y_true.reshape(len(y_pred), -1)
+        y_pred = y_pred.reshape(len(y_pred), -1)
+        if y_true.shape != y_pred.shape:
+            raise ValueError("y_true must have the same number of outputs as the predictions.")
+        data = {}
+        for i in range(y_pred.shape[1]):
+            suffix = "" if y_pred.shape[1] == 1 else f"_{i}"
+            data[f"y_true{suffix}"] = y_true[:, i]
+            data[f"y_pred{suffix}"] = y_pred[:, i]
+        pd.DataFrame(data).to_csv(Path(save_path) / filename, index=False)
 
     def save_model(self, save_path="history", filename="model.pkl"):
         """
@@ -535,7 +603,8 @@ class BaseElm(BaseEstimator):
         Path(save_path).mkdir(parents=True, exist_ok=True)
         if filename[-4:] != ".pkl":
             filename += ".pkl"
-        pickle.dump(self, open(f"{save_path}/{filename}", 'wb'))
+        with (Path(save_path) / filename).open("wb") as file:
+            pickle.dump(self, file)
 
     @staticmethod
     def load_model(load_path="history", filename="model.pkl"):
@@ -554,7 +623,8 @@ class BaseElm(BaseEstimator):
         """
         if filename[-4:] != ".pkl":
             filename += ".pkl"
-        return pickle.load(open(f"{load_path}/{filename}", 'rb'))
+        with (Path(load_path) / filename).open("rb") as file:
+            return pickle.load(file)
 
 
 class BaseMhaElm(BaseElm):
@@ -598,49 +668,13 @@ class BaseMhaElm(BaseElm):
         Upper bounds for optimization variables.
 
     mode : str
-        Optimization mode, e.g., 'single' or 'multi'.
+        Mealpy evaluation mode, such as 'single', 'swarm', 'thread', or 'process'.
 
     n_workers : int
         Number of workers for parallel optimization.
 
     termination : object
         Termination criteria for the optimization process.
-
-    Methods
-    -------
-    __init__(layer_sizes=(10,), act_name="elu", obj_name=None, optim="BaseGA", optim_params=None, seed=None, verbose=True,
-             lb=None, ub=None, mode='single', n_workers=None, termination=None)
-        Initializes the `BaseMhaElm` with specified parameters.
-
-    get_name()
-        Returns the name of the optimizer used, appended with `-ELM`.
-
-    set_params(**params)
-        Sets the parameters for the optimizer and updates parent class parameters.
-
-    set_optimizer(optim)
-        Sets the optimizer attribute.
-
-    set_optim_paras(optim_params)
-        Sets the optimizer parameters attribute.
-
-    set_optimizer_object(optim=None, optim_params=None)
-        Sets the optimizer object with the specified parameters.
-
-    set_seed(seed)
-        Sets the random seed for the class.
-
-    objective_function(solution=None)
-        Placeholder fitness function to be overridden by the subclass or user.
-
-    set_lb_ub(lb=None, ub=None, n_dims=None)
-        Validates and sets the lower and upper bounds for optimization.
-
-    _get_minmax(obj_name=None)
-        Retrieves the minmax value for the specified objective name.
-
-    fit(X, y)
-        Fits the model to the provided data using the specified optimization parameters.
     """
 
     SUPPORTED_OPTIMIZERS = list(get_all_optimizers(verbose=False).keys())
@@ -661,30 +695,25 @@ class BaseMhaElm(BaseElm):
         self.mode = mode
         self.n_workers = n_workers
         self.termination = termination
-        self.network, self.obj_weights = None, None
+    obj_weights = None
 
     def get_name(self):
-        if type(self.optim) is str:
-            return f"{self.optim_params}-ELM"
-        return f"{self.optimizer.name}-ELM"
+        name = self.optim if isinstance(self.optim, str) else self.optim.name
+        return f"{(self.optim_params or {}).get('name', name)}-ELM"
 
     def set_params(self, **params):
-        if self.optim_params is None:
-            self.optim_params = {}
-        # Handle nested parameters for the optimizer
-        optimizer_params = {k.split('__')[1]: v for k, v in params.items() if k.startswith('optim_paras__')}
-
+        optimizer_params = {}
+        for key in list(params):
+            prefix, _, name = key.partition("__")
+            if name and prefix in ("optim_params", "optim_paras"):
+                optimizer_params[name] = params.pop(key)
+        super().set_params(**params)
         if optimizer_params:
-            self.optim_params.update(optimizer_params)
-
-        # Pass non-optimizer parameters to the parent class set_params
-        super_params = {k: v for k, v in params.items() if not k.startswith('optim_paras__')}
-        super().set_params(**super_params)
-
+            self.optim_params = {**(self.optim_params or {}), **optimizer_params}
         return self
 
     def set_optimizer(self, optim):
-        self.optimizer = optim
+        self.optim = optim
 
     def set_optim_paras(self, optim_params):
         self.optim_params = optim_params
@@ -710,20 +739,20 @@ class BaseMhaElm(BaseElm):
         TypeError
             If the provided optimizer is neither a string nor an instance of Optimizer.
         """
+        params = dict(optim_params or {})
         if isinstance(optim, str):
             opt_class = get_optimizer_by_class(optim)
-            if isinstance(optim_params, dict):
-                return opt_class(**optim_params)
-            else:
-                return opt_class(epoch=300, pop_size=30)
-        elif isinstance(optim, Optimizer):
-            if isinstance(optim_params, dict):
-                if "name" in optim_params:  # Check if key exists and remove it
-                    optim.name = optim_params.pop("name")
-                optim.set_parameters(optim_params)
-            return optim
-        else:
-            raise TypeError(f"optimizer needs to set as a string and supported by Mealpy library.")
+            if optim_params is None:
+                params = {"epoch": 300, "pop_size": 30}
+            return opt_class(**params)
+        if isinstance(optim, Optimizer):
+            optimizer = deepcopy(optim)
+            name = params.pop("name", optimizer.name)
+            if params:
+                optimizer.set_parameters(params)
+            optimizer.name = name
+            return optimizer
+        raise TypeError("optim must be a Mealpy optimizer name or instance.")
 
     def set_seed(self, seed):
         """
@@ -750,6 +779,12 @@ class BaseMhaElm(BaseElm):
         """
         pass
 
+    def _trial_predictions(self, solution):
+        # A candidate owns its weights and beta even when Mealpy evaluates it in a worker thread.
+        network = copy(self.network)
+        network.decode(solution, self.X_temp, self.y_temp)
+        return network.predict(self.X_temp)
+
     @staticmethod
     def set_lb_ub(lb=None, ub=None, n_dims=None):
         """
@@ -774,30 +809,19 @@ class BaseMhaElm(BaseElm):
         ValueError
             If the bounds are not valid.
         """
-        if lb is None:
-            lb = (-10.,) * n_dims
-        elif isinstance(lb, numbers.Number):
-            lb = (lb, ) * n_dims
-        elif isinstance(lb, (list, tuple, np.ndarray)):
-            if len(lb) == 1:
-                lb = np.array(lb * n_dims, dtype=float)
-            else:
-                lb = np.array(lb, dtype=float).ravel()
+        def expand(bound, default, name):
+            bound = np.asarray(default if bound is None else bound, dtype=float).ravel()
+            if bound.size == 1:
+                bound = np.full(n_dims, bound[0])
+            if bound.size != n_dims or not np.isfinite(bound).all():
+                raise ValueError(f"{name} must contain 1 or {n_dims} finite values.")
+            return bound
 
-        if ub is None:
-            ub = (10.,) * n_dims
-        elif isinstance(ub, numbers.Number):
-            ub = (ub, ) * n_dims
-        elif isinstance(ub, (list, tuple, np.ndarray)):
-            if len(ub) == 1:
-                ub = np.array(ub * n_dims, dtype=float)
-            else:
-                ub = np.array(ub, dtype=float).ravel()
-
-        if len(lb) != len(ub):
-            raise ValueError(f"Invalid lb and ub. Their length should be equal to 1 or {n_dims}.")
-
-        return np.array(lb).ravel(), np.array(ub).ravel()
+        lower = expand(lb, -10.0, "lb")
+        upper = expand(ub, 10.0, "ub")
+        if np.any(lower > upper):
+            raise ValueError("Each lower bound must be less than or equal to its upper bound.")
+        return lower, upper
 
     def fit(self, X, y):
         """
@@ -806,33 +830,31 @@ class BaseMhaElm(BaseElm):
         X : The features data, np.ndarray
         y : The ground truth data
         """
-        self.network = self.create_network(X, y)
-        y_scaled = self.network.obj_scaler.transform(y)
-        self.X_temp, self.y_temp = X, y_scaled
+        objectives = self.SUPPORTED_CLS_OBJECTIVES if is_classifier(self) else self.SUPPORTED_REG_OBJECTIVES
+        if self.obj_name not in objectives:
+            raise ValueError(f"Unsupported objective for {type(self).__name__}: {self.obj_name!r}.")
 
+        X, y = self._validate_training_data(X, y)
+        self.network = self.create_network(X, y)
+        self.X_temp, self.y_temp = X, self.network.obj_scaler.transform(y)
         problem_size = self.network.get_ndim()
         lb, ub = self.set_lb_ub(self.lb, self.ub, problem_size)
-
         log_to = "console" if self.verbose else "None"
-        if self.obj_name is None:
-            raise ValueError("obj_name can't be None")
-        else:
-            if self.obj_name in self.SUPPORTED_REG_OBJECTIVES.keys():
-                minmax = self.SUPPORTED_REG_OBJECTIVES[self.obj_name]
-            elif self.obj_name in self.SUPPORTED_CLS_OBJECTIVES.keys():
-                minmax = self.SUPPORTED_CLS_OBJECTIVES[self.obj_name]
-            else:
-                raise ValueError("obj_name is not supported. Please check the library: permetrics to see the supported objective function.")
         problem = {
             "obj_func": self.objective_function,
             "bounds": FloatVar(lb=lb, ub=ub),
-            "minmax": minmax,
+            "minmax": objectives[self.obj_name],
             "log_to": log_to,
-            "obj_weights": self.obj_weights
+            "obj_weights": self._objective_weights()
         }
-        self.optimizer = self.set_optimizer_object(self.optim, self.optim_params)
-        g_best = self.optimizer.solve(problem, mode=self.mode, n_workers=self.n_workers, termination=self.termination, seed=self.seed)
+        optimizer = self.set_optimizer_object(self.optim, self.optim_params)
+        seed = int(self.seed) if isinstance(self.seed, numbers.Integral) else self.seed
+        g_best = optimizer.solve(problem, mode=self.mode, n_workers=self.n_workers, termination=self.termination, seed=seed)
         self.solution, self.best_fit = g_best.solution, g_best.target.fitness
         self.network.decode(self.solution, self.X_temp, self.y_temp)
+        self.optimizer = optimizer
         self.loss_train = np.array(self.optimizer.history.list_global_best_fit)
         return self
+
+    def _objective_weights(self):
+        return None

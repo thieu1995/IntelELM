@@ -16,10 +16,10 @@ TEST_SIZE = 0.2
 RANDOM_STATE = 11
 
 
-def make_data(n_samples=N_SAMPLES):
+def make_data(n_samples=N_SAMPLES, seed=RANDOM_STATE):
     x = np.array([i / 100 for i in range(n_samples)])
     r = [a / 10 for a in x]
-    y = np.sin(x) + np.random.uniform(-0.5, 0.2, len(x)) + np.array(r)
+    y = np.sin(x) + np.random.default_rng(seed).uniform(-0.5, 0.2, len(x)) + np.array(r)
     return x, y
 
 

@@ -39,17 +39,17 @@ class Data:
     def check_y(y):
         if y is None:
             return y
-        y = np.squeeze(np.asarray(y))
+        y = np.asarray(y)
         if y.ndim == 1:
-            y = np.reshape(y, (-1, 1))
+            y = y.reshape(-1, 1)
         return y
 
     @staticmethod
     def scale(X, scaling_methods=('standard',), list_dict_paras=None):
-        X = np.squeeze(np.asarray(X))
+        X = np.asarray(X)
         if X.ndim == 1:
-            X = np.reshape(X, (-1, 1))
-        if X.ndim >= 3:
+            X = X.reshape(-1, 1)
+        if X.ndim != 2:
             raise TypeError(f"Invalid X data type. It should be array-like with shape (n samples, m features)")
         scaler = DataTransformer(scaling_methods=scaling_methods, list_dict_paras=list_dict_paras)
         data = scaler.fit_transform(X)
@@ -57,7 +57,9 @@ class Data:
 
     @staticmethod
     def encode_label(y):
-        y = np.squeeze(np.asarray(y))
+        y = np.asarray(y)
+        if y.ndim == 2 and 1 in y.shape:
+            y = y.ravel()
         if y.ndim != 1:
             raise TypeError(f"Invalid y data type. It should be a vector / array-like with shape (n samples,)")
         scaler = LabelEncoder()
@@ -69,12 +71,11 @@ class Data:
         """
         The wrapper of the split_train_test function in scikit-learn library.
         """
-        self.X_train, self.X_test, self.y_train, self.y_test = train_test_split(self.X, self.y, test_size=test_size,
-                                                                                train_size=train_size,
-                                                                                random_state=random_state,
-                                                                                shuffle=shuffle, stratify=stratify)
+        split = train_test_split(self.X, self.y, test_size=test_size, train_size=train_size,
+                                 random_state=random_state, shuffle=shuffle, stratify=stratify)
         if not inplace:
-            return self.X_train, self.X_test, self.y_train, self.y_test
+            return split
+        self.X_train, self.X_test, self.y_train, self.y_test = split
 
     def set_train_test(self, X_train=None, y_train=None, X_test=None, y_test=None):
         """
@@ -108,30 +109,9 @@ def get_dataset(dataset_name):
     data: Data
         The instance of Data class, that hold X and y variables.
     """
-    dir_root = f"{Path(__file__).parent.parent.__str__()}/data"
-    list_path_reg = Path(f"{dir_root}/reg").glob("*.csv")
-    list_path_cls = Path(f"{dir_root}/cls").glob("*.csv")
-    reg_list = [pf.name[:-4] for pf in list_path_reg]
-    cls_list = [pf.name[:-4] for pf in list_path_cls]
-    list_datasets = reg_list + cls_list
-
-    if dataset_name not in list_datasets:
-        print(f"IntelELM currently does not have '{dataset_name}' data in its database....")
-        display = input("Enter 1 to see the available datasets: ") or 0
-        if display:
-            print("+ For classification problem. We support datasets:")
-            for idx, dataset in enumerate(cls_list):
-                print(f"\t{idx + 1}: {dataset}")
-            print("+ For regression problem. We support datasets:")
-            for idx, dataset in enumerate(reg_list):
-                print(f"\t{idx + 1}: {dataset}")
-    else:
-        if dataset_name in reg_list:
-            df = pd.read_csv(f"{dir_root}/reg/{dataset_name}.csv", header=None)
-            data_type = "REGRESSION"
-        else:
-            df = pd.read_csv(f"{dir_root}/cls/{dataset_name}.csv", header=None)
-            data_type = "CLASSIFICATION"
-        data = Data(np.array(df.iloc[:, 0:-1]), np.array(df.iloc[:, -1]))
-        print(f"Requested {data_type} dataset: {dataset_name} found and loaded!")
-        return data
+    data_dir = Path(__file__).resolve().parents[1] / "data"
+    datasets = {path.stem: path for path in data_dir.glob("*/*.csv")}
+    if dataset_name not in datasets:
+        raise ValueError(f"Unknown dataset {dataset_name!r}. Available datasets: {', '.join(sorted(datasets))}.")
+    frame = pd.read_csv(datasets[dataset_name], header=None)
+    return Data(frame.iloc[:, :-1].to_numpy(), frame.iloc[:, -1].to_numpy(), name=dataset_name)

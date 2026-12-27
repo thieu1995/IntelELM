@@ -33,7 +33,7 @@ X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random
 X_train, X_test = scale_data(X_train, X_test)
 
 # Train and evaluate LinearSVC model
-linear_svc = LinearSVC()
+linear_svc = LinearSVC(random_state=0)
 linear_svc_results, linear_svc_model, linear_svc_preds = train_and_evaluate_model(linear_svc, X_train, X_test, y_train, y_test)
 print("Results of LinearSVC on Breast Cancer dataset!")
 print(linear_svc_results)

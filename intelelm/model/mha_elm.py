@@ -5,14 +5,13 @@
 # --------------------------------------------------%
 
 import numpy as np
-from permetrics import RegressionMetric, ClassificationMetric
+from permetrics import RegressionMetric
 from sklearn.base import ClassifierMixin, RegressorMixin
-from sklearn.preprocessing import OneHotEncoder
-from intelelm.model.base_elm import BaseMhaElm, MultiLayerELM
-from intelelm.utils.encoder import ObjectiveScaler
+from intelelm.model.base_elm import BaseMhaElm
+from intelelm.utils.evaluator import PROBABILITY_METRICS, SCORE_METRICS
 
 
-class MhaElmRegressor(BaseMhaElm, RegressorMixin):
+class MhaElmRegressor(RegressorMixin, BaseMhaElm):
     """
     MhaElmRegressor Class
     =====================
@@ -24,27 +23,6 @@ class MhaElmRegressor(BaseMhaElm, RegressorMixin):
     ----------
     obj_weights : list, tuple, or np.ndarray, optional
         Weights for multiple objectives in multi-output regression.
-
-    Methods
-    -------
-    __init__(layer_sizes=(10,), act_name="elu", obj_name="MSE", optim="BaseGA", optim_params=None, seed=None,
-             verbose=False, obj_weights=None, lb=None, ub=None, mode='single', n_workers=None, termination=None)
-        Initializes the `MhaElmRegressor` with specified parameters.
-
-    create_network(X, y)
-        Creates and initializes the regression network based on the input data and target values.
-
-    objective_function(solution=None)
-        Evaluates the fitness function for regression metrics based on the provided solution.
-
-    score(X, y, method="RMSE")
-        Returns the selected regression metric for the given test data and labels.
-
-    scores(X, y, list_methods=("MSE", "MAE"))
-        Returns a dictionary of multiple regression metrics for the given test data and labels.
-
-    evaluate(y_true, y_pred, list_metrics=("MSE", "MAE"))
-        Evaluates the performance of predictions using a list of regression metrics.
     """
 
     def __init__(self, layer_sizes=(10, ), act_name="elu", obj_name="MSE",
@@ -55,53 +33,14 @@ class MhaElmRegressor(BaseMhaElm, RegressorMixin):
                          lb=lb, ub=ub, mode=mode, n_workers=n_workers, termination=termination)
         self.obj_weights = obj_weights
 
-    def create_network(self, X, y) -> MultiLayerELM:
-        """
-        Parameters
-        ----------
-        X : array-like
-            The input data used to train the network.
-
-        y : array-like
-            The target values. It should be a 1D vector or a 2D matrix.
-            Accepted types: list, tuple, np.ndarray.
-
-        Returns
-        -------
-        MultiLayerELM
-            An instance of MultiLayerELM initialized with the specified parameters and objective scaler.
-
-        Raises
-        ------
-        TypeError
-            If `y` is not a list, tuple, or np.ndarray, or if `y` has an invalid shape that is not a 1D vector or 2D matrix, or
-            if `self.obj_weights` is of an invalid type.
-
-        ValueError
-            If the length of `self.obj_weights` does not match the number of objectives.
-        """
-        if type(y) in (list, tuple, np.ndarray):
-            y = np.squeeze(np.asarray(y))
-            if y.ndim == 1:
-                size_output = 1
-            elif y.ndim == 2:
-                size_output = y.shape[1]
-            else:
-                raise TypeError("Invalid y array shape, it should be 1D vector or 2D matrix.")
-        else:
-            raise TypeError("Invalid y array type, it should be list, tuple or np.ndarray")
-        if size_output > 1:
-            if self.obj_weights is None:
-                self.obj_weights = 1./size_output * np.ones(size_output)
-            elif self.obj_weights in (list, tuple, np.ndarray):
-                if not (len(self.obj_weights) == size_output):
-                    raise ValueError(f"There is {size_output} objectives, but obj_weights has size of {len(self.obj_weights)}")
-            else:
-                raise TypeError("Invalid obj_weights array type, it should be list, tuple or np.ndarray")
-        network = MultiLayerELM(layer_sizes=self.layer_sizes, act_name=self.act_name, seed=self.seed)
-        network.obj_scaler = ObjectiveScaler(obj_name="self", ohe_scaler=None)
-        network.input_size = X.shape[1]
-        return network
+    def _objective_weights(self):
+        size = self.y_temp.shape[1] if self.y_temp.ndim == 2 else 1
+        if self.obj_weights is None:
+            return np.full(size, 1 / size)
+        weights = np.asarray(self.obj_weights, dtype=float)
+        if weights.shape != (size,) or not np.isfinite(weights).all():
+            raise ValueError(f"obj_weights must contain {size} finite weights.")
+        return weights
 
     def objective_function(self, solution=None):
         """
@@ -116,8 +55,7 @@ class MhaElmRegressor(BaseMhaElm, RegressorMixin):
         result: float
             The fitness value
         """
-        self.network.decode(solution, self.X_temp, self.y_temp)
-        y_pred = self.network.predict(self.X_temp)
+        y_pred = self._trial_predictions(solution)
         loss_train = RegressionMetric(self.y_temp, y_pred).get_metric_by_name(self.obj_name)[self.obj_name]
         return loss_train
 
@@ -187,7 +125,7 @@ class MhaElmRegressor(BaseMhaElm, RegressorMixin):
         return self._BaseElm__evaluate_reg(y_true, y_pred, list_metrics)
 
 
-class MhaElmClassifier(BaseMhaElm, ClassifierMixin):
+class MhaElmClassifier(ClassifierMixin, BaseMhaElm):
     """
     MhaElmClassifier Class
     =======================
@@ -202,33 +140,7 @@ class MhaElmClassifier(BaseMhaElm, ClassifierMixin):
 
     return_prob : bool
         Indicates whether the model should return probabilities for multi-class classification.
-
-    Methods
-    -------
-    __init__(layer_sizes=(10,), act_name="elu", obj_name="F1S", optim="BaseGA", optim_params=None, seed=None,
-             verbose=False, lb=None, ub=None, mode='single', n_workers=None, termination=None)
-        Initializes the `MhaElmClassifier` with specified parameters.
-
-    _check_y(y)
-        Validates the target labels and determines the number of unique labels.
-
-    create_network(X, y)
-        Creates and initializes the classification network based on the input data and target labels.
-
-    objective_function(solution=None)
-        Evaluates the fitness function for classification metrics based on the provided solution.
-
-    score(X, y, method="AS")
-        Returns the selected classification metric for the given test data and labels.
-
-    scores(X, y, list_methods=("AS", "RS"))
-        Returns a dictionary of multiple classification metrics for the given test data and labels.
-
-    evaluate(y_true, y_pred, list_metrics=("AS", "RS"))
-        Evaluates the performance of predictions using a list of classification metrics.
     """
-
-    CLS_OBJ_LOSSES = ["CEL", "HL", "KLDL", "BSL"]
 
     def __init__(self, layer_sizes=(10, ), act_name="elu", obj_name="F1S",
                  optim="BaseGA", optim_params=None, seed=None, verbose=False,
@@ -236,46 +148,15 @@ class MhaElmClassifier(BaseMhaElm, ClassifierMixin):
         super().__init__(layer_sizes=layer_sizes, act_name=act_name, obj_name=obj_name,
                          optim=optim, optim_params=optim_params, seed=seed, verbose=verbose,
                          lb=lb, ub=ub, mode=mode, n_workers=n_workers, termination=termination)
-        self.return_prob = False
 
-    def _check_y(self, y):
-        if type(y) in (list, tuple, np.ndarray):
-            y = np.squeeze(np.asarray(y))
-            if y.ndim == 1:
-                return len(np.unique(y)), np.unique(y)
-            raise TypeError("Invalid y array shape, it should be 1D vector containing labels 0, 1, 2,.. and so on.")
-        raise TypeError("Invalid y array type, it should be list, tuple or np.ndarray")
+    @property
+    def return_prob(self):
+        """Whether the objective consumes probabilities or decision scores."""
+        return self.obj_name in (PROBABILITY_METRICS | SCORE_METRICS)
 
-    def create_network(self, X, y) -> MultiLayerELM:
-        """
-        Parameters
-        ----------
-        X : array-like
-            The input features for training the network.
-
-        y : list, tuple, or np.ndarray
-            The target labels for the input data. It must be 1D and will be processed to determine the number of unique labels.
-        """
-        if type(y) in (list, tuple, np.ndarray):
-            y = np.squeeze(np.asarray(y))
-            if y.ndim == 1:
-                self.n_labels, self.classes_ = len(np.unique(y)), np.unique(y)
-            # elif y.ndim == 2:
-            #     self.n_labels, self.classes_ = y.shape[1], np.arange(y.shape[1])
-            else:
-                raise TypeError("Invalid y array shape, it should be 1D vector containing labels 0, 1, 2,.. and so on.")
-        else:
-            raise TypeError("Invalid y array type, it should be list, tuple or np.ndarray")
-        if self.n_labels > 2:
-            if self.obj_name in self.CLS_OBJ_LOSSES:
-                self.return_prob = True
-
-        network = MultiLayerELM(layer_sizes=self.layer_sizes, act_name=self.act_name, seed=self.seed)
-        ohe_scaler = OneHotEncoder(sparse_output=False)
-        ohe_scaler.fit(np.reshape(y, (-1, 1)))
-        network.obj_scaler = ObjectiveScaler(obj_name="softmax", ohe_scaler=ohe_scaler)
-        network.input_size = X.shape[1]
-        return network
+    def predict_proba(self, X):
+        """Return softmax-normalized scores in `classes_` order."""
+        return self._predict_proba(X)
 
     def objective_function(self, solution=None):
         """
@@ -290,18 +171,13 @@ class MhaElmClassifier(BaseMhaElm, ClassifierMixin):
         result: float
             The fitness value
         """
-        self.network.decode(solution, self.X_temp, self.y_temp)
-        y_pred = self.predict(self.X_temp, return_prob=self.return_prob)
-        y1 = self.network.obj_scaler.inverse_transform(self.y_temp)
-        loss_train = ClassificationMetric(y1, y_pred).get_metric_by_name(self.obj_name)[self.obj_name]
-        return loss_train
+        scores = self._trial_predictions(solution)
+        y_true = self.network.obj_scaler.inverse_transform(self.y_temp)
+        return self._classification_metric(y_true, scores, self.obj_name)
 
     def score(self, X, y, method="AS"):
         """
         Return the metric on the given test data and labels.
-
-        In multi-label classification, this is the subset accuracy which is a harsh metric
-        since you require for each sample that each label set be correctly predicted.
 
         Parameters
         ----------
@@ -324,9 +200,6 @@ class MhaElmClassifier(BaseMhaElm, ClassifierMixin):
     def scores(self, X, y, list_methods=("AS", "RS")):
         """
         Return the list of metrics on the given test data and labels.
-
-        In multi-label classification, this is the subset accuracy which is a harsh metric
-        since you require for each sample that each label set be correctly predicted.
 
         Parameters
         ----------

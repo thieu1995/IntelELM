@@ -1,5 +1,11 @@
 
 **/history/
+__pycache__/
+.coverage
+*.egg-info/
+build/
+dist/
+docs/_build/
 run_classification.py
 run_regression.py
 

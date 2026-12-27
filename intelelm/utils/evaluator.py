@@ -4,15 +4,47 @@
 #       Github: https://github.com/thieu1995        %                         
 # --------------------------------------------------%
 
-from sklearn.model_selection import cross_val_score
-from sklearn.model_selection import cross_val_predict
-from sklearn.model_selection import cross_validate
-from sklearn.model_selection import learning_curve
-from sklearn.model_selection import permutation_test_score
-from sklearn.model_selection import validation_curve
+from functools import partial
+import numpy as np
 from permetrics.regression import RegressionMetric
 from permetrics.classification import ClassificationMetric
-from sklearn.metrics import make_scorer
+
+
+PROBABILITY_METRICS = frozenset({"CEL", "KLDL", "BSL", "ECE", "MCE"})
+RANKING_METRICS = frozenset({"ROC-AUC", "ROC", "AUC", "GINI"})
+SCORE_METRICS = RANKING_METRICS | {"HGL", "APS", "TKAS"}
+LABEL_AVERAGE_METRICS = frozenset({
+    "PS", "NPV", "RS", "SS", "F1S", "F2S", "FBS", "MCC", "HML", "LS", "CKS", "JSI", "JSS", "GMS",
+})
+
+
+def classification_metric(y_true, prediction, method, classes=None):
+    """Evaluate a PerMetrics classification metric with the appropriate inputs."""
+    params = {}
+    if classes is not None and method in (SCORE_METRICS | PROBABILITY_METRICS):
+        labels = np.asarray(y_true).ravel()
+        targets = labels[:, None] == classes
+        if not targets.any(axis=1).all():
+            raise ValueError("y_true contains labels the classifier did not see during fit.")
+        if method in {"CEL", "KLDL", "BSL"}:
+            if len(classes) == 1:
+                return 0.0
+            y_true = targets.astype(float)
+        elif method == "HGL":
+            best_other = np.max(np.where(targets, -np.inf, prediction), axis=1)
+            correct = prediction[np.arange(len(labels)), np.argmax(targets, axis=1)]
+            return float(np.mean(np.maximum(0, 1 + best_other - correct)))
+        elif method in RANKING_METRICS:
+            prediction = prediction[:, targets.any(axis=0)]
+        else:
+            params["labels"] = classes
+    elif method in LABEL_AVERAGE_METRICS:
+        labels = np.union1d(y_true, prediction)
+        if len(labels) == 2:
+            params["pos_label"] = labels[-1]
+        else:
+            params["average"] = "weighted"
+    return ClassificationMetric(y_true, prediction).get_metric_by_name(method, params)[method]
 
 
 def get_metrics(problem, y_true, y_pred, metrics=None, testcase="test"):
@@ -37,16 +69,19 @@ def get_metrics(problem, y_true, y_pred, metrics=None, testcase="test"):
     Raises:
         ValueError: If the `metrics` parameter is not a list or dictionary.
     """
+    if metrics is None:
+        metrics = ("MSE", "MAE") if problem == "regression" else ("AS", "F1S")
     if problem == "regression":
         evaluator = RegressionMetric(y_true, y_pred)
-        paras = [{}, ] * len(metrics)   # Create empty parameter lists for metrics
     else:
         evaluator = ClassificationMetric(y_true, y_pred)
-        paras = [{"average": "weighted"}, ] * len(metrics)  # Set default parameters for classification metrics
     if type(metrics) is dict:
         result = evaluator.get_metrics_by_dict(metrics)     # Calculate metrics using a dictionary
     elif type(metrics) in (tuple, list):
-        result = evaluator.get_metrics_by_list_names(metrics, paras)    # Calculate metrics using a list of names and parameters
+        if problem == "regression":
+            result = evaluator.get_metrics_by_list_names(metrics)
+        else:
+            result = {metric: classification_metric(y_true, y_pred, metric) for metric in metrics}
     else:
         raise ValueError("metrics parameter should be a list or dict")
     final_result = {}
@@ -91,41 +126,27 @@ def get_all_classification_metrics():
     return dict_results
 
 
-def get_metric_sklearn(task="classification", metric_names=None):
-    """
-      Creates a dictionary of scorers for scikit-learn cross-validation.
-
-      This function takes the task type (classification or regression) and a list of metric names.
-      It creates an appropriate metrics instance (ClassificationMetric or RegressionMetric) and iterates
-      through the provided metric names. For each metric name, it checks if it exists in the metrics
-      instance and retrieves the corresponding method. Finally, it uses `make_scorer` to convert the
-      method to a scorer and adds it to a dictionary.
-
-      Args:
-          task (str, optional): The task type, either "classification" or "regression". Defaults to "classification".
-          metric_names (list, optional): A list of metric names. Defaults to None.
-
-      Returns:
-          dict: A dictionary of scorers for scikit-learn cross-validation.
-      """
-    if task == "classification":
-        met = ClassificationMetric()
+def _permetrics_scorer(estimator, X, y, *, task, method, sign):
+    if task == "regression":
+        value = RegressionMetric(y, estimator.predict(X)).get_metric_by_name(method)[method]
     else:
-        met = RegressionMetric()
-    # Initialize an empty dictionary to hold scorers
-    scorers = {}
-    # Loop through metric names, dynamically create scorers, and add them to the dictionary
-    for metric_name in metric_names:
-        # Get the method from the metrics instance
-        if hasattr(met, metric_name):
-            metric_method = getattr(met, metric_name.upper())
+        if method in SCORE_METRICS and hasattr(estimator, "_predict_scores"):
+            prediction = estimator._predict_scores(X)
+        elif method in (SCORE_METRICS | PROBABILITY_METRICS):
+            prediction = estimator.predict_proba(X)
         else:
-            continue
-        # Convert the method to a scorer using make_scorer
-        if met.SUPPORT[metric_name]["type"] == "min":
-            greater_is_better = False
-        else:
-            greater_is_better = True
-        scorers[metric_name] = make_scorer(metric_method, greater_is_better=greater_is_better)
-    # Now, you can use this scorers dictionary
-    return scorers
+            prediction = estimator.predict(X)
+        value = classification_metric(y, prediction, method, getattr(estimator, "classes_", None))
+    return sign * float(np.mean(value))
+
+
+def get_metric_sklearn(task="classification", metric_names=None):
+    """Build scikit-learn scorers for the selected PerMetrics names."""
+    classification = task == "classification"
+    metrics = get_all_classification_metrics() if classification else get_all_regression_metrics()
+    if metric_names is None:
+        metric_names = ("AS", "F1S") if classification else ("MSE", "MAE")
+    return {
+        name: partial(_permetrics_scorer, task=task, method=name.upper(), sign=-1 if metrics[name.upper()] == "min" else 1)
+        for name in metric_names if name.upper() in metrics
+    }
