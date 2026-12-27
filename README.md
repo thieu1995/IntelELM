@@ -31,6 +31,7 @@ pipelines such as hyperparameter tuning, feature selection,...
 * **Provided Estimator**: `ElmRegressor`, `ElmClassifier`, `MhaElmRegressor`, `MhaElmClassifier`, `AutomatedMhaElmTuner`, `AutomatedMhaElmComparator`
 * **Deep ELM:** `DeepElmRegressor` and `DeepElmClassifier` learn hidden representations with stacked ELM autoencoders. [Model guide](./docs/source/pages/variants.rst)
 * **Kernel ELM:** `KernelElmRegressor` and `KernelElmClassifier` use a kernel to model nonlinear relationships without sampling hidden weights. [Model guide](./docs/source/pages/variants.rst#kernel-elm)
+* **A-ENR-ELM:** `EnrElmRegressor` learns a deterministic feature map from the eigendecomposition of a neural network kernel. [Model guide](./docs/source/pages/variants.rst#effective-non-random-elm)
 * **Total Optimization-based ELM Regression**: > 200 Models 
 * **Total Optimization-based ELM Classification**: > 200 Models
 * **Supported datasets**: 54 (47 classifications and 7 regressions)

@@ -57,3 +57,31 @@ not require a model seed.
    X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, random_state=42)
    model = KernelElmClassifier(gamma=1.5, alpha=0.01).fit(X_train, y_train)
    print(model.score(X_test, y_test))
+
+Effective Non-Random ELM
+------------------------
+
+:class:`~intelelm.model.enr_elm.EnrElmRegressor` implements the approximate
+regression method from
+`De Canditiis and Veglianti (2025) <https://doi.org/10.1007/s00521-025-11519-5>`_.
+It computes the Gram matrix of an infinite-width erf network, ranks its
+eigenvectors by their projections onto centered targets, and fits an explicit
+hidden layer by least squares in the inverse activation space. The
+multioutput implementation ranks components by the Euclidean norm of their
+projections across targets. Choose ``n_neurons`` to cap the learned width.
+
+The fit is deterministic in a fixed numerical environment. Training needs
+quadratic memory for the Gram matrix and cubic time for the eigendecomposition.
+Prediction uses the learned weights and the target mean.
+
+.. code-block:: python
+
+   import numpy as np
+   from intelelm import EnrElmRegressor
+   from sklearn.model_selection import train_test_split
+
+   X = np.linspace(-2, 2, 150).reshape(-1, 1)
+   y = 2 + np.sin(X[:, 0])
+   X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=42)
+   model = EnrElmRegressor(n_neurons=8).fit(X_train, y_train)
+   print(model.score(X_test, y_test))

@@ -6,6 +6,7 @@
 - Repair dataset and scaling utilities, examples, tutorials, documentation and the package build.
 - Add deep ELM classifiers and regressors with stacked ridge-regularized autoencoders.
 - Add Kernel ELM classifiers and regressors using a regularized kernel readout.
+- Add the approximated Effective Non-Random ELM (A-ENR-ELM) for regression.
 
 # Version 1.3.0
 

@@ -77,6 +77,7 @@ jobs:
           python -m examples.utils.exam_lb_ub
           python -m examples.exam_deep_elm
           python -m examples.exam_kernel_elm
+          python -m examples.exam_enr_elm
       - uses: actions/upload-artifact@v7
         with:
           name: dist-package
