@@ -75,6 +75,20 @@ def test_mealpy_binary_probability_objective_matches_the_fitted_classifier():
     assert model.best_fit == pytest.approx(model.score(X, y, method="BSL"))
 
 
+def test_mealpy_multiclass_f1_accepts_pandas_string_targets():
+    X = np.arange(30).reshape(-1, 1)
+    y = pd.Series(np.repeat(["oak", "ash", "elm"], 10), dtype="string")
+    model = MhaElmClassifier(obj_name="F1S", seed=0, optim_params={"epoch": 2, "pop_size": 10}).fit(X, y)
+    assert model.best_fit == pytest.approx(model.score(X, y.to_numpy(dtype=object), method="F1S"))
+    assert model.evaluate(y.to_numpy(dtype=object).reshape(-1, 1), model.predict(X), ["F1S"])["F1S"] > 0
+
+
+def test_constant_classifier_has_zero_probability_and_hinge_losses():
+    X, y = [[1], [2], [3]], ["same"] * 3
+    model = ElmClassifier(seed=0).fit(X, y)
+    assert model.scores(X, y, ["CEL", "BSL", "HGL"]) == {"CEL": 0.0, "BSL": 0.0, "HGL": 0.0}
+
+
 def test_seeded_tuning_and_comparison_reuse_trial_seeds(tmp_path):
     X = np.linspace(-2, 2, 24).reshape(-1, 1)
     y = np.where(X.ravel() < 0, "left", "right")
@@ -112,3 +126,16 @@ def test_single_sample_multioutput_csv_and_model_round_trip(tmp_path):
     model.save_model(tmp_path, "model")
     restored = ElmRegressor.load_model(tmp_path, "model")
     np.testing.assert_allclose(model.predict(X), restored.predict(X))
+
+
+def test_loading_a_classifier_restores_missing_legacy_sklearn_metadata(tmp_path):
+    model = ElmClassifier(seed=0).fit([[1], [2], [3], [4]], ["ash", "ash", "elm", "elm"])
+    expected = model.predict_proba([[1], [4]])
+    del model.n_features_in_
+    del model.classes_
+    model.save_model(tmp_path)
+
+    restored = ElmClassifier.load_model(tmp_path)
+    np.testing.assert_array_equal(restored.classes_, ["ash", "elm"])
+    assert restored.n_features_in_ == 1
+    np.testing.assert_allclose(restored.predict_proba([[1], [4]]), expected)

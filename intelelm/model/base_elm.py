@@ -255,14 +255,22 @@ class BaseElm(BaseEstimator):
 
         Returns
         -------
-        list
-            A list containing the weights of the neural network.
+        dict
+            Learned parameters of the network.
         """
         check_is_fitted(self)
         return self.network.get_weights()
 
     def __sklearn_is_fitted__(self):
         return self.network is not None and self.network.beta is not None
+
+    def __setstate__(self, state):
+        super().__setstate__(state)
+        if self.__sklearn_is_fitted__():
+            if "n_features_in_" not in state:
+                self.n_features_in_ = self.network.input_size
+            if is_classifier(self) and "classes_" not in state:
+                self.classes_ = self.network.obj_scaler.ohe_scaler.categories_[0]
 
     def _make_network(self):
         return MultiLayerELM(layer_sizes=self.layer_sizes, act_name=self.act_name, seed=self.seed)
@@ -315,8 +323,6 @@ class BaseElm(BaseEstimator):
 
     def _predict_scores(self, X):
         check_is_fitted(self)
-        if not hasattr(self, "n_features_in_"):  # Models saved before scikit-learn validation was added.
-            self.n_features_in_ = self.network.input_size
         X = validate_data(self, X, dtype="numeric", accept_sparse="csr", reset=False)
         return self.network.predict(X)
 

@@ -18,17 +18,33 @@ LABEL_AVERAGE_METRICS = frozenset({
 })
 
 
+def _metric_array(values):
+    values = np.asarray(values)
+    if values.ndim == 2 and values.shape[1] == 1:
+        values = values.ravel()
+    if values.dtype.kind in "OT":
+        values = np.asarray(values.tolist())
+    if values.dtype.kind == "S":
+        return values.astype(str)
+    if values.dtype.kind == "b":
+        return values.astype(int)
+    return values
+
+
 def classification_metric(y_true, prediction, method, classes=None):
     """Evaluate a PerMetrics classification metric with the appropriate inputs."""
+    y_true = _metric_array(y_true)
+    prediction = _metric_array(prediction)
     params = {}
     if classes is not None and method in (SCORE_METRICS | PROBABILITY_METRICS):
-        labels = np.asarray(y_true).ravel()
+        classes = _metric_array(classes)
+        labels = y_true.ravel()
         targets = labels[:, None] == classes
         if not targets.any(axis=1).all():
             raise ValueError("y_true contains labels the classifier did not see during fit.")
+        if len(classes) == 1 and method in {"CEL", "KLDL", "BSL", "HGL"}:
+            return 0.0
         if method in {"CEL", "KLDL", "BSL"}:
-            if len(classes) == 1:
-                return 0.0
             y_true = targets.astype(float)
         elif method == "HGL":
             best_other = np.max(np.where(targets, -np.inf, prediction), axis=1)
@@ -39,7 +55,9 @@ def classification_metric(y_true, prediction, method, classes=None):
         else:
             params["labels"] = classes
     elif method in LABEL_AVERAGE_METRICS:
-        labels = np.union1d(y_true, prediction)
+        true_labels = y_true.argmax(axis=1) if y_true.ndim == 2 else y_true
+        predicted_labels = prediction.argmax(axis=1) if prediction.ndim == 2 else prediction
+        labels = np.union1d(true_labels, predicted_labels)
         if len(labels) == 2:
             params["pos_label"] = labels[-1]
         else:
@@ -74,7 +92,7 @@ def get_metrics(problem, y_true, y_pred, metrics=None, testcase="test"):
     if problem == "regression":
         evaluator = RegressionMetric(y_true, y_pred)
     else:
-        evaluator = ClassificationMetric(y_true, y_pred)
+        evaluator = ClassificationMetric(_metric_array(y_true), _metric_array(y_pred))
     if type(metrics) is dict:
         result = evaluator.get_metrics_by_dict(metrics)     # Calculate metrics using a dictionary
     elif type(metrics) in (tuple, list):

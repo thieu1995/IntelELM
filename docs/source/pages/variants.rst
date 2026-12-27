@@ -14,8 +14,8 @@ deviation above one before applying the activation. Another ridge solve with an
 intercept fits the supervised output. Set ``ae_alpha`` for the reconstruction
 penalty and ``alpha`` for the output penalty.
 
-The stacked architecture is described in the
-`review by Vásquez-Coronel et al. (2023) <https://doi.org/10.1007/s10462-023-10478-4>`_.
+Vásquez-Coronel et al. (2023, DOI 10.1007/s10462-023-10478-4) review the
+stacked architecture.
 The `2025 hybrid multilayer ELM preprint <https://arxiv.org/abs/2507.08047>`_
 illustrates recent use of stacked ELM autoencoders with a fuzzy output stage.
 IntelELM uses a ridge output stage for tabular regression and classification.
@@ -44,8 +44,7 @@ the system with Gram matrix ``K + alpha * I`` once during fitting and predict
 with kernel similarities to the training samples. The fitted model stores those
 samples, and the Gram matrix needs quadratic memory during training.
 
-The fit is deterministic for fixed data and parameters, so these estimators do
-not require a model seed.
+The fit is deterministic for fixed data and parameters.
 
 .. code-block:: python
 
@@ -63,7 +62,8 @@ Effective Non-Random ELM
 
 :class:`~intelelm.model.enr_elm.EnrElmRegressor` implements the approximate
 regression method from
-`De Canditiis and Veglianti (2025) <https://doi.org/10.1007/s00521-025-11519-5>`_.
+`De Canditiis and Veglianti (2025) <https://arxiv.org/abs/2411.16229>`_
+(DOI 10.1007/s00521-025-11519-5).
 It computes the Gram matrix of an infinite-width erf network, ranks its
 eigenvectors by their projections onto centered targets, and fits an explicit
 hidden layer by least squares in the inverse activation space. The

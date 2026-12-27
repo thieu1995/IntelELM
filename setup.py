@@ -20,7 +20,9 @@ def get_version():
     raise RuntimeError("Unable to find version string.")
 
 def readme():
-    return (ROOT / "README.md").read_text(encoding="utf-8")
+    markdown = (ROOT / "README.md").read_text(encoding="utf-8")
+    versioned_source = f"https://github.com/thieu1995/IntelELM/blob/v{get_version()}/"
+    return re.sub(r"(?<=\]\()\./", versioned_source, markdown)
 
 setuptools.setup(
     name="intelelm",
