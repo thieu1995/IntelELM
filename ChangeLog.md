@@ -4,6 +4,7 @@
 - Preserve classifier labels, expose class probabilities and fix multilayer weight encoding and parallel objective evaluation.
 - Use local model and trial seeds. Record comparison seeds and reuse them across optimizers.
 - Repair dataset and scaling utilities, examples, tutorials, documentation and the package build.
+- Add deep ELM classifiers and regressors with stacked ridge-regularized autoencoders.
 
 # Version 1.3.0
 

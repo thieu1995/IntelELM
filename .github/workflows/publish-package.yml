@@ -74,6 +74,7 @@ jobs:
         run: |
           python -m examples.exam_standard_elm_regression
           python -m examples.utils.exam_lb_ub
+          python -m examples.exam_deep_elm
       - uses: actions/upload-artifact@v4
         with:
           name: dist-package

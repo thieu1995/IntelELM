@@ -75,6 +75,7 @@ perform searches and hyperparameter tuning using the functionalities provided by
    :caption: Quick Start:
 
    pages/quick_start.rst
+   pages/variants.rst
 
 .. toctree::
    :maxdepth: 4

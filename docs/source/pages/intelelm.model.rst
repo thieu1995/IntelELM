@@ -26,6 +26,13 @@ intelelm.model.base\_elm module
    :undoc-members:
    :show-inheritance:
 
+intelelm.model.deep\_elm module
+--------------------------------
+
+.. automodule:: intelelm.model.deep_elm
+   :members:
+   :show-inheritance:
+
 intelelm.model.mha\_elm module
 ------------------------------
 

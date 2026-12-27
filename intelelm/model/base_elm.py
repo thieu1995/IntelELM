@@ -68,14 +68,14 @@ class MultiLayerELM:
         self.act_name = act_name
         self.act_func = getattr(activation, act_name)
         self.seed = seed
-        self.generator = np.random.default_rng(seed)
-        self._set_activation_slopes()
+        self._reset_generator()
         self.weights = []
         self.biases = []
         self.beta = None
         self.input_size, self.obj_scaler = None, None
 
-    def _set_activation_slopes(self):
+    def _reset_generator(self):
+        self.generator = np.random.default_rng(self.seed)
         if self.act_name == "rrelu":
             self.activation_slopes = self.generator.uniform(1 / 8, 1 / 3, size=len(self.layer_sizes))
 
@@ -117,8 +117,7 @@ class MultiLayerELM:
         """
 
         if hasattr(self, "seed"):
-            self.generator = np.random.default_rng(self.seed)
-            self._set_activation_slopes()
+            self._reset_generator()
         self.input_size = X.shape[1]
         self._initialize_weights(input_size=self.input_size)
         # Forward pass to compute hidden layer output
