@@ -30,6 +30,7 @@ pipelines such as hyperparameter tuning, feature selection,...
 * **Free software:** GNU General Public License (GPL) V3 license
 * **Provided Estimator**: `ElmRegressor`, `ElmClassifier`, `MhaElmRegressor`, `MhaElmClassifier`, `AutomatedMhaElmTuner`, `AutomatedMhaElmComparator`
 * **Deep ELM:** `DeepElmRegressor` and `DeepElmClassifier` learn hidden representations with stacked ELM autoencoders. [Model guide](./docs/source/pages/variants.rst)
+* **Kernel ELM:** `KernelElmRegressor` and `KernelElmClassifier` use a kernel to model nonlinear relationships without sampling hidden weights. [Model guide](./docs/source/pages/variants.rst#kernel-elm)
 * **Total Optimization-based ELM Regression**: > 200 Models 
 * **Total Optimization-based ELM Classification**: > 200 Models
 * **Supported datasets**: 54 (47 classifications and 7 regressions)

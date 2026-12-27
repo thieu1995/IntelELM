@@ -33,3 +33,27 @@ IntelELM uses a ridge output stage for tabular regression and classification.
    model = make_pipeline(StandardScaler(), DeepElmClassifier(layer_sizes=(24, 12), seed=42))
    model.fit(X_train, y_train.ravel())
    print(model.score(X_test, y_test.ravel()))
+
+Kernel ELM
+----------
+
+:class:`~intelelm.model.kernel_elm.KernelElmClassifier` and
+:class:`~intelelm.model.kernel_elm.KernelElmRegressor` use the dual formulation of
+`Huang et al. (2012) <https://doi.org/10.1109/TSMCB.2011.2168604>`_. They solve
+the system with Gram matrix ``K + alpha * I`` once during fitting and predict
+with kernel similarities to the training samples. The fitted model stores those
+samples, and the Gram matrix needs quadratic memory during training.
+
+The fit is deterministic for fixed data and parameters, so these estimators do
+not require a model seed.
+
+.. code-block:: python
+
+   from intelelm import KernelElmClassifier
+   from sklearn.datasets import make_moons
+   from sklearn.model_selection import train_test_split
+
+   X, y = make_moons(n_samples=200, noise=0.15, random_state=42)
+   X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, random_state=42)
+   model = KernelElmClassifier(gamma=1.5, alpha=0.01).fit(X_train, y_train)
+   print(model.score(X_test, y_test))

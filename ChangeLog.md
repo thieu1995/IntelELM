@@ -5,6 +5,7 @@
 - Use local model and trial seeds. Record comparison seeds and reuse them across optimizers.
 - Repair dataset and scaling utilities, examples, tutorials, documentation and the package build.
 - Add deep ELM classifiers and regressors with stacked ridge-regularized autoencoders.
+- Add Kernel ELM classifiers and regressors using a regularized kernel readout.
 
 # Version 1.3.0
 

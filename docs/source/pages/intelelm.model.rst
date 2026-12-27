@@ -33,6 +33,13 @@ intelelm.model.deep\_elm module
    :members:
    :show-inheritance:
 
+intelelm.model.kernel\_elm module
+----------------------------------
+
+.. automodule:: intelelm.model.kernel_elm
+   :members:
+   :show-inheritance:
+
 intelelm.model.mha\_elm module
 ------------------------------
 
