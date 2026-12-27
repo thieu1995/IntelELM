@@ -1,7 +1,7 @@
 Installation
 ============
 
-IntelELM supports Python 3.8 and later and uses Mealpy 3.1.0 or a compatible 3.x release.
+IntelELM supports Python 3.8 and later and requires Mealpy 3.1.0 or later.
 
 Install from `PyPI <https://pypi.org/project/intelelm/>`_::
 

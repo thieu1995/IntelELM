@@ -1,6 +1,6 @@
 # Version 1.4.0
 
-- Require Mealpy 3.1 or later in the 3.x series and test Python 3.8 through 3.14.
+- Require Mealpy 3.1.0 or later and test Python 3.8 through 3.14.
 - Preserve classifier labels, expose class probabilities and fix multilayer weight encoding and parallel objective evaluation.
 - Use local model and trial seeds. Record comparison seeds and reuse them across optimizers.
 - Repair dataset and scaling utilities, examples, tutorials, documentation and the package build.
